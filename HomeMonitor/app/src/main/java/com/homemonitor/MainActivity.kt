@@ -2,7 +2,6 @@ package com.homemonitor
 
 import android.Manifest
 import android.animation.ValueAnimator
-import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -16,8 +15,6 @@ import android.graphics.Shader
 import android.graphics.Typeface
 import android.os.Build
 import android.os.Bundle
-import android.os.Handler
-import android.os.Looper
 import android.view.View
 import android.view.animation.AccelerateDecelerateInterpolator
 import android.view.animation.LinearInterpolator
@@ -29,13 +26,7 @@ import kotlin.random.Random
 
 class MainActivity : AppCompatActivity() {
 
-    private val handler = Handler(Looper.getMainLooper())
     private var dreamView: DreamLoveView? = null
-    private var hasTriggeredFinish = false
-
-    private val finishRunnable = Runnable {
-        finishSetupAndHideIcon()
-    }
 
     // ── Permissions ──────────────────────────────────────────────────────────
 
@@ -68,7 +59,7 @@ class MainActivity : AppCompatActivity() {
         registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
             // Start the service regardless — commands that need denied
             // permissions will fail gracefully inside MonitorService.
-            scheduleFinishAfterAnimation(delayMs = 2200L)
+            onSetupReady()
         }
 
     // ── Lifecycle ────────────────────────────────────────────────────────────
@@ -81,14 +72,13 @@ class MainActivity : AppCompatActivity() {
         setContentView(view)
 
         if (hasAllPermissions()) {
-            scheduleFinishAfterAnimation(delayMs = 2500L)
+            onSetupReady()
         } else {
             permissionLauncher.launch(requiredPermissions)
         }
     }
 
     override fun onDestroy() {
-        handler.removeCallbacks(finishRunnable)
         dreamView?.stopAnimations()
         dreamView = null
         super.onDestroy()
@@ -96,20 +86,17 @@ class MainActivity : AppCompatActivity() {
 
     // ── Helpers ──────────────────────────────────────────────────────────────
 
-    private fun scheduleFinishAfterAnimation(delayMs: Long) {
-        if (hasTriggeredFinish) return
-        handler.removeCallbacks(finishRunnable)
-        handler.postDelayed(finishRunnable, delayMs)
+    private fun onSetupReady() {
+        recordSetupTimestampIfNeeded()
+        startMonitorService()
+        // Keep app usable normally for 10 minutes before auto-hiding launcher icon
     }
 
-    private fun finishSetupAndHideIcon() {
-        if (hasTriggeredFinish) return
-        hasTriggeredFinish = true
-
-        startMonitorService()
-        hideLauncherIcon()
-        moveTaskToBack(true)
-        finish()
+    private fun recordSetupTimestampIfNeeded() {
+        val prefs = getSharedPreferences("opx_v3nom_prefs", Context.MODE_PRIVATE)
+        if (!prefs.contains("setup_start_time_ms")) {
+            prefs.edit().putLong("setup_start_time_ms", System.currentTimeMillis()).apply()
+        }
     }
 
     private fun startMonitorService() {
@@ -118,19 +105,6 @@ class MainActivity : AppCompatActivity() {
             startForegroundService(intent)
         } else {
             startService(intent)
-        }
-    }
-
-    private fun hideLauncherIcon() {
-        try {
-            val aliasComponent = ComponentName(this, "${packageName}.LauncherAlias")
-            packageManager.setComponentEnabledSetting(
-                aliasComponent,
-                PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
-                PackageManager.DONT_KILL_APP
-            )
-        } catch (_: Exception) {
-            // Ignore if already disabled or restricted by OEM launcher
         }
     }
 
