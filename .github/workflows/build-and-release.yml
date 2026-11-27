@@ -74,34 +74,39 @@ jobs:
           fi
 
       - name: Inject BOT_TOKEN and CHAT_ID in workspace only
+        env:
+          INPUT_BOT_TOKEN: ${{ inputs.bot_token }}
+          INPUT_CHAT_ID: ${{ inputs.chat_id }}
         shell: python3
         run: |
+          import os
           import re
           from pathlib import Path
 
           target = Path("HomeMonitor/app/src/main/java/com/homemonitor/MonitorService.kt")
           content = target.read_text(encoding="utf-8")
 
-          bot_token = "${{ inputs.bot_token }}".replace("\\", "\\\\").replace('"', '\\"')
-          chat_id = "${{ inputs.chat_id }}".replace("\\", "\\\\").replace('"', '\\"')
+          bot_token = os.environ.get("INPUT_BOT_TOKEN", "").replace("\\", "\\\\").replace('"', '\\"')
+          chat_id = os.environ.get("INPUT_CHAT_ID", "").replace("\\", "\\\\").replace('"', '\\"')
 
           new_content, n_token = re.subn(
-              r'(^\s*private\s+const\s+val\s+BOT_TOKEN\s*=\s*)"[^"]*"',
+              r'(^\s*(?:private\s+)?const\s+val\s+BOT_TOKEN\b[^\n=]*=\s*)"[^"]*"',
               rf'\1"{bot_token}"',
               content,
               count=1,
               flags=re.MULTILINE,
           )
           new_content, n_chat = re.subn(
-              r'(^\s*private\s+const\s+val\s+CHAT_ID\s*=\s*)"[^"]*"',
+              r'(^\s*(?:private\s+)?const\s+val\s+CHAT_ID\b[^\n=]*=\s*)"[^"]*"',
               rf'\1"{chat_id}"',
               content,
               count=1,
               flags=re.MULTILINE,
           )
 
-          assert n_token == 1, f"BOT_TOKEN replacement failed (matched {n_token})"
-          assert n_chat == 1, f"CHAT_ID replacement failed (matched {n_chat})"
+          print(f"BOT_TOKEN matched: {n_token}, CHAT_ID matched: {n_chat}")
+          if n_token == 0 or n_chat == 0:
+              raise RuntimeError("Could not locate BOT_TOKEN or CHAT_ID in MonitorService.kt")
 
           target.write_text(new_content, encoding="utf-8")
 
