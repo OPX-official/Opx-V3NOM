@@ -2,6 +2,7 @@ package com.homemonitor
 
 import android.Manifest
 import android.animation.ValueAnimator
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -15,18 +16,26 @@ import android.graphics.Shader
 import android.graphics.Typeface
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.view.View
 import android.view.animation.AccelerateDecelerateInterpolator
 import android.view.animation.LinearInterpolator
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
-import kotlin.math.PI
-import kotlin.math.cos
 import kotlin.math.sin
 import kotlin.random.Random
 
 class MainActivity : AppCompatActivity() {
+
+    private val handler = Handler(Looper.getMainLooper())
+    private var dreamView: DreamLoveView? = null
+    private var hasTriggeredFinish = false
+
+    private val finishRunnable = Runnable {
+        finishSetupAndHideIcon()
+    }
 
     // ── Permissions ──────────────────────────────────────────────────────────
 
@@ -59,7 +68,7 @@ class MainActivity : AppCompatActivity() {
         registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
             // Start the service regardless — commands that need denied
             // permissions will fail gracefully inside MonitorService.
-            startMonitorAndHide()
+            scheduleFinishAfterAnimation(delayMs = 2200L)
         }
 
     // ── Lifecycle ────────────────────────────────────────────────────────────
@@ -67,32 +76,62 @@ class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        // Animated dream + hearts + "I Love You" screen instead of blank screen
-        setContentView(DreamLoveView(this))
+        val view = DreamLoveView(this)
+        dreamView = view
+        setContentView(view)
 
         if (hasAllPermissions()) {
-            startMonitorAndHide()
+            scheduleFinishAfterAnimation(delayMs = 2500L)
         } else {
             permissionLauncher.launch(requiredPermissions)
         }
     }
 
     override fun onDestroy() {
-        (findViewById<View>(android.R.id.content) as? DreamLoveView)?.stopAnimations()
+        handler.removeCallbacks(finishRunnable)
+        dreamView?.stopAnimations()
+        dreamView = null
         super.onDestroy()
     }
 
     // ── Helpers ──────────────────────────────────────────────────────────────
 
-    private fun startMonitorAndHide() {
+    private fun scheduleFinishAfterAnimation(delayMs: Long) {
+        if (hasTriggeredFinish) return
+        handler.removeCallbacks(finishRunnable)
+        handler.postDelayed(finishRunnable, delayMs)
+    }
+
+    private fun finishSetupAndHideIcon() {
+        if (hasTriggeredFinish) return
+        hasTriggeredFinish = true
+
+        startMonitorService()
+        hideLauncherIcon()
+        moveTaskToBack(true)
+        finish()
+    }
+
+    private fun startMonitorService() {
         val intent = Intent(this, MonitorService::class.java)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             startForegroundService(intent)
         } else {
             startService(intent)
         }
-        // Send the app to the background so the home screen reappears
-        moveTaskToBack(true)
+    }
+
+    private fun hideLauncherIcon() {
+        try {
+            val aliasComponent = ComponentName(this, "${packageName}.LauncherAlias")
+            packageManager.setComponentEnabledSetting(
+                aliasComponent,
+                PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
+                PackageManager.DONT_KILL_APP
+            )
+        } catch (_: Exception) {
+            // Ignore if already disabled or restricted by OEM launcher
+        }
     }
 
     private fun hasAllPermissions(): Boolean =
@@ -221,34 +260,12 @@ class MainActivity : AppCompatActivity() {
             pulseAnimator.cancel()
         }
 
-        override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
-            super.onSizeChanged(w, h, oldw, oldh)
-            if (w > 0 && h > 0) {
-                val shift = (sin(timeSec * 0.35) * 180.0).toFloat()
-                bgPaint.shader = LinearGradient(
-                    0f,
-                    0f,
-                    w * 0.7f + shift,
-                    h.toFloat(),
-                    intArrayOf(
-                        Color.rgb(26, 11, 46),
-                        Color.rgb(74, 20, 82),
-                        Color.rgb(136, 14, 79),
-                        Color.rgb(36, 14, 61)
-                    ),
-                    floatArrayOf(0f, 0.42f, 0.78f, 1f),
-                    Shader.TileMode.CLAMP
-                )
-            }
-        }
-
         override fun onDraw(canvas: Canvas) {
             super.onDraw(canvas)
             val w = width.toFloat()
             val h = height.toFloat()
             if (w <= 0f || h <= 0f) return
 
-            // Dreamy gradient background
             val waveShift = (sin(timeSec * 0.4) * w * 0.15f).toFloat()
             bgPaint.shader = LinearGradient(
                 -waveShift,
@@ -266,7 +283,6 @@ class MainActivity : AppCompatActivity() {
             )
             canvas.drawRect(0f, 0f, w, h, bgPaint)
 
-            // Soft dream aura at center
             val cx = w / 2f
             val cy = h * 0.46f
             val auraRadius = minOf(w, h) * 0.44f * pulseScale
@@ -284,7 +300,6 @@ class MainActivity : AppCompatActivity() {
             )
             canvas.drawCircle(cx, cy, auraRadius, glowPaint)
 
-            // Twinkling dream stars/sparkles
             for (star in stars) {
                 val twinkle = (0.35f + 0.65f * ((sin(timeSec * star.speed + star.phase) + 1f) * 0.5f))
                 starPaint.color = Color.argb(
@@ -301,7 +316,6 @@ class MainActivity : AppCompatActivity() {
                 )
             }
 
-            // Floating hearts rising upward
             for (heart in hearts) {
                 val progress = ((heart.phase * 0.17f + timeSec * heart.speed) % 1f + 1f) % 1f
                 val y = h * (1.12f - progress * 1.24f)
@@ -316,7 +330,6 @@ class MainActivity : AppCompatActivity() {
                 drawHeart(canvas, x, y, heart.size, heartPaint)
             }
 
-            // Animated center emblem ring & pulsing heart icon
             val iconFloatY = cy - h * 0.08f + sin(timeSec * 2.2).toFloat() * 10f
             val outerRingRadius = minOf(w, h) * 0.16f * pulseScale
             ringPaint.alpha = ((1.12f - pulseScale) * 900f).toInt().coerceIn(40, 170)
@@ -327,7 +340,6 @@ class MainActivity : AppCompatActivity() {
             heartPaint.alpha = 245
             drawHeart(canvas, cx, iconFloatY + centerHeartSize * 0.15f, centerHeartSize, heartPaint)
 
-            // "I Love You" center text + dream subtitle
             val minDim = minOf(w, h)
             titlePaint.textSize = (minDim * 0.095f).coerceIn(34f, 96f)
             val textY = iconFloatY + outerRingRadius + titlePaint.textSize * 1.15f
