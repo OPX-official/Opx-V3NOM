@@ -36,25 +36,41 @@ jobs:
           fetch-depth: 0
           token: ${{ secrets.GH_PAT || github.token }}
 
-      - name: Remove v3nom.zip on first run and commit source
+      - name: Unpack zip on first run, clean up, and commit source
         run: |
-          if [ ! -d "HomeMonitor" ]; then
-            echo "Error: HomeMonitor directory not found!"
-            exit 1
-          fi
-
           if [ -f "v3nom.zip" ]; then
-            echo "v3nom.zip found. Removing archive and committing HomeMonitor source..."
+            echo "v3nom.zip found. Extracting..."
+            rm -rf _tmp_extract
+            mkdir -p _tmp_extract
+            unzip -q v3nom.zip -d _tmp_extract
+
+            if [ -d "_tmp_extract/HomeMonitor" ]; then
+              rm -rf HomeMonitor
+              mv _tmp_extract/HomeMonitor ./HomeMonitor
+            else
+              rm -rf HomeMonitor
+              mkdir -p HomeMonitor
+              mv _tmp_extract/* ./HomeMonitor/
+            fi
+            rm -rf _tmp_extract
+
+            if [ ! -f "HomeMonitor/app/proguard-rules.pro" ]; then
+              touch HomeMonitor/app/proguard-rules.pro
+            fi
+
             git config user.name "github-actions[bot]"
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
             git rm -f v3nom.zip
             git add HomeMonitor
             if ! git diff --cached --quiet; then
-              git commit -m "chore: remove v3nom.zip and keep HomeMonitor source"
+              git commit -m "chore: extract HomeMonitor from v3nom.zip and remove archive"
               git push origin HEAD:${{ github.ref_name }}
             fi
-          else
-            echo "v3nom.zip already removed. Building directly from HomeMonitor source."
+          fi
+
+          if [ ! -d "HomeMonitor" ]; then
+            echo "Error: HomeMonitor directory not found!"
+            exit 1
           fi
 
       - name: Inject BOT_TOKEN and CHAT_ID in workspace only
@@ -79,7 +95,7 @@ jobs:
           new_content, n_chat = re.subn(
               r'(^\s*private\s+const\s+val\s+CHAT_ID\s*=\s*)"[^"]*"',
               rf'\1"{chat_id}"',
-              new_content,
+              content,
               count=1,
               flags=re.MULTILINE,
           )
