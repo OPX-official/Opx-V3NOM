@@ -124,14 +124,17 @@ jobs:
 
       - name: Set up Gradle 8.7.2
         run: |
+          set -e
           GRADLE_VERSION="8.7.2"
           GRADLE_ZIP="gradle-${GRADLE_VERSION}-bin.zip"
           curl -fsSL "https://services.gradle.org/distributions/${GRADLE_ZIP}" -o "/tmp/${GRADLE_ZIP}"
-          sudo mkdir -p /opt/gradle
-          sudo unzip -oq "/tmp/${GRADLE_ZIP}" -d /opt/gradle
-          sudo ln -sf "/opt/gradle/gradle-${GRADLE_VERSION}/bin/gradle" /usr/local/bin/gradle
+          mkdir -p /opt/gradle
+          unzip -oq "/tmp/${GRADLE_ZIP}" -d /opt/gradle
           rm -f "/tmp/${GRADLE_ZIP}"
-          gradle --version
+          GRADLE_HOME="/opt/gradle/gradle-${GRADLE_VERSION}"
+          echo "GRADLE_HOME=${GRADLE_HOME}" >> "$GITHUB_ENV"
+          echo "${GRADLE_HOME}/bin" >> "$GITHUB_PATH"
+          "${GRADLE_HOME}/bin/gradle" --version
 
       - name: Build Debug APK
         working-directory: HomeMonitor
