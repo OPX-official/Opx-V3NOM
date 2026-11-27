@@ -117,15 +117,15 @@ jobs:
           EOF
 
       - name: Set up JDK 17
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           java-version: "17"
           distribution: "temurin"
 
-      - name: Set up Gradle 8.7.2
+      - name: Set up Gradle 8.7
         run: |
           set -e
-          GRADLE_VERSION="8.7.2"
+          GRADLE_VERSION="8.7"
           GRADLE_ZIP="gradle-${GRADLE_VERSION}-bin.zip"
           curl -fsSL "https://services.gradle.org/distributions/${GRADLE_ZIP}" -o "/tmp/${GRADLE_ZIP}"
           mkdir -p /opt/gradle
