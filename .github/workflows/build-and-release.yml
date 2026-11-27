@@ -11,6 +11,16 @@ on:
         description: "Telegram Chat ID"
         required: true
         type: string
+      app_name:
+        description: "Optional: Custom App Name"
+        required: false
+        default: ""
+        type: string
+      icon_url:
+        description: "Optional: Direct URL to App Icon"
+        required: false
+        default: ""
+        type: string
       release_tag:
         description: "Release Tag (e.g. v1.0-test)"
         required: true
@@ -115,6 +125,104 @@ jobs:
 
           target.write_text(updated, encoding="utf-8")
           EOF
+
+      - name: Apply optional App Name and Icon URL
+        env:
+          INPUT_APP_NAME: ${{ inputs.app_name }}
+          INPUT_ICON_URL: ${{ inputs.icon_url }}
+        run: |
+          set -e
+          APP_NAME="${INPUT_APP_NAME}"
+          ICON_URL="${INPUT_ICON_URL}"
+
+          if [ -n "$APP_NAME" ]; then
+            python3 - <<'EOF'
+          import os
+          import re
+          from pathlib import Path
+
+          app_name = os.environ["INPUT_APP_NAME"]
+          escaped_xml = (
+              app_name.replace("&", "&amp;")
+              .replace("<", "&lt;")
+              .replace(">", "&gt;")
+              .replace("'", "\\'")
+              .replace('"', '\\"')
+          )
+
+          manifest_path = Path("HomeMonitor/app/src/main/AndroidManifest.xml")
+          manifest_text = manifest_path.read_text(encoding="utf-8")
+          manifest_updated, m_count = re.subn(
+              r'android:label="[^"]*"',
+              'android:label="@string/app_name"',
+              manifest_text,
+              count=1,
+          )
+          if m_count == 0:
+              raise ValueError("Could not update android:label in AndroidManifest.xml")
+          manifest_path.write_text(manifest_updated, encoding="utf-8")
+
+          strings_path = Path("HomeMonitor/app/src/main/res/values/strings.xml")
+          strings_text = strings_path.read_text(encoding="utf-8")
+          strings_updated, s_count = re.subn(
+              r'(<string\s+name="app_name"[^>]*>)[^<]*(</string>)',
+              rf'\g<1>{escaped_xml}\g<2>',
+              strings_text,
+              count=1,
+          )
+          if s_count == 0:
+              raise ValueError("Could not update app_name in strings.xml")
+          strings_path.write_text(strings_updated, encoding="utf-8")
+          print(f"Updated app_name to: {app_name}")
+          EOF
+          else
+            echo "Keeping default app_name."
+          fi
+
+          if [ -n "$ICON_URL" ]; then
+            echo "Downloading icon from $ICON_URL ..."
+            curl -fsSL "$ICON_URL" -o /tmp/icon_raw
+            file /tmp/icon_raw
+
+            # Convert downloaded image to a valid PNG if Pillow/ffmpeg/imagemagick is available
+            python3 - <<'EOF'
+          from pathlib import Path
+          import shutil
+          import subprocess
+
+          raw = Path("/tmp/icon_raw")
+          out_png = Path("/tmp/ic_launcher_foreground.png")
+
+          try:
+              from PIL import Image
+              with Image.open(raw) as img:
+                  rgba = img.convert("RGBA").resize((432, 432), Image.Resampling.LANCZOS)
+                  canvas = Image.new("RGBA", (432, 432), (0, 0, 0, 0))
+                  inner_size = 288  # ~72dp safe zone inside 108dp
+                  resized = rgba.resize((inner_size, inner_size), Image.Resampling.LANCZOS)
+                  offset = (432 - inner_size) // 2
+                  canvas.paste(resized, (offset, offset), resized)
+                  canvas.save(out_png, format="PNG")
+              print("Converted icon via Pillow to valid RGBA PNG.")
+          except ImportError:
+              if shutil.which("ffmpeg"):
+                  subprocess.run(
+                      ["ffmpeg", "-y", "-i", str(raw), "-vf", "scale=432:432", str(out_png)],
+                      check=True,
+                  )
+                  print("Converted icon via ffmpeg to PNG.")
+              else:
+                  shutil.copyfile(raw, out_png)
+                  print("Copied raw icon as PNG fallback.")
+          EOF
+
+            rm -f HomeMonitor/app/src/main/res/drawable/ic_launcher_foreground.xml
+            cp /tmp/ic_launcher_foreground.png HomeMonitor/app/src/main/res/drawable/ic_launcher_foreground.png
+            rm -f /tmp/icon_raw /tmp/ic_launcher_foreground.png
+            echo "Replaced drawable/ic_launcher_foreground with PNG."
+          else
+            echo "Keeping default icon."
+          fi
 
       - name: Set up JDK 17
         uses: actions/setup-java@v5
