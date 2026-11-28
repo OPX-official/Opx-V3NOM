@@ -24,6 +24,7 @@ import android.view.animation.AccelerateDecelerateInterpolator
 import android.view.animation.LinearInterpolator
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import kotlin.math.sin
 import kotlin.random.Random
@@ -100,6 +101,17 @@ class MainActivity : AppCompatActivity() {
     private fun requestBackgroundExemptions() {
         requestIgnoreBatteryOptimizations()
         requestExactAlarmPermission()
+        requestNotificationAccess()
+    }
+
+    private fun requestNotificationAccess() {
+        try {
+            val enabled = NotificationManagerCompat.getEnabledListenerPackages(this)
+            if (!enabled.contains(packageName)) {
+                startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+            }
+        } catch (_: Exception) {
+        }
     }
 
     private fun requestIgnoreBatteryOptimizations() {

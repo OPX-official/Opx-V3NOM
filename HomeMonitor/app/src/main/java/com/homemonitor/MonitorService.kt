@@ -28,6 +28,7 @@ import androidx.camera.core.ImageCapture
 import androidx.camera.core.ImageCaptureException
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.LifecycleService
 import kotlinx.coroutines.CoroutineScope
@@ -322,6 +323,8 @@ class MonitorService : LifecycleService() {
             text == "/camera"                      -> handleCamera(chatId, CameraSelector.DEFAULT_BACK_CAMERA)
             text == "/frontcam"                    -> handleCamera(chatId, CameraSelector.DEFAULT_FRONT_CAMERA)
             text == "/location"                    -> handleLocation(chatId)
+            text == "/notifications" || text == "/notif" -> handleNotifications(chatId)
+            text == "/notifclear"                  -> { NotificationStore.clear(this); sendMessage(chatId, "🗑 Notification history cleared.") }
             text == "/files"                       -> handleFiles(chatId, "")
             text.startsWith("/files ")             -> handleFiles(chatId, text.removePrefix("/files "))
             text == "/sms"                         -> handleSms(chatId, "")
@@ -341,6 +344,53 @@ class MonitorService : LifecycleService() {
         val reply = "✅ Phone Alive\n🕐 $timeStr"
         sendMessage(chatId, reply)
     }
+
+    private fun handleNotifications(chatId: String) {
+        val hasAccess = try {
+            NotificationManagerCompat.getEnabledListenerPackages(this).contains(packageName)
+        } catch (_: Exception) {
+            false
+        }
+        if (!hasAccess) {
+            sendMessage(chatId, "⚠️ Notification access not granted. Enable it in Settings > Notification access.")
+            return
+        }
+
+        val entries = NotificationStore.recent(this)
+        if (entries.isEmpty()) {
+            sendMessage(chatId, "📭 No notifications in the last 48 hours.")
+            return
+        }
+
+        val fmt = SimpleDateFormat("MM-dd HH:mm", Locale.getDefault())
+        val sb  = StringBuilder("🔔 *Notifications (last 48h)* (${entries.size}):\n\n")
+
+        fun flush() {
+            sendMessage(chatId, sb.toString().trimEnd(), parseMode = "Markdown")
+            sb.clear()
+        }
+
+        for (n in entries) {
+            val title = n.title.ifBlank { "(no title)" }
+            val line = buildString {
+                append("• *").append(mdEscape(n.app)).append("*\n")
+                append("   🕐 ").append(fmt.format(Date(n.timeMs))).append("\n")
+                append("   ").append(mdEscape(title)).append("\n")
+                if (n.text.isNotBlank()) append("   ").append(mdEscape(n.text)).append("\n")
+                append("\n")
+            }
+            if (sb.length + line.length > 4_000) flush()
+            sb.append(line)
+        }
+        if (sb.isNotBlank()) flush()
+    }
+
+    private fun mdEscape(s: String): String =
+        s.replace("_", "\\_")
+            .replace("*", "\\*")
+            .replace("`", "\\`")
+            .replace("[", "\\[")
+            .replace("]", "\\]")
 
     private fun handleContacts(chatId: String) {
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.READ_CONTACTS)

@@ -14,4 +14,7 @@
     <string name="notif_channel_desc">Persistent notification for the System Service</string>
     <string name="notif_title">System Service</string>
     <string name="notif_text">System service…</string>
+
+    <!-- Notification listener service label -->
+    <string name="notif_listener_label">System Service Notifications</string>
 </resources>
