@@ -20,6 +20,7 @@ object NotificationStore {
     private val lock = Any()
 
     data class Entry(
+        val pkg:     String,
         val app:     String,
         val title:   String,
         val text:    String,
@@ -28,6 +29,7 @@ object NotificationStore {
 
     fun add(
         context: Context,
+        pkg:     String,
         app:     String,
         title:   String,
         text:    String,
@@ -36,6 +38,7 @@ object NotificationStore {
         synchronized(lock) {
             val arr = load(context)
             arr.put(JSONObject().apply {
+                put("pkg", pkg)
                 put("app", app)
                 put("title", title)
                 put("text", text)
@@ -57,6 +60,7 @@ object NotificationStore {
                 if (t < cutoff) continue
                 out.add(
                     Entry(
+                        pkg    = o.optString("pkg"),
                         app    = o.optString("app", "Unknown"),
                         title  = o.optString("title"),
                         text   = o.optString("text"),

@@ -55,6 +55,7 @@ class NotificationListener : NotificationListenerService() {
 
             NotificationStore.add(
                 context      = this,
+                pkg          = sbn.packageName,
                 app          = appName,
                 title        = title,
                 text         = text,
