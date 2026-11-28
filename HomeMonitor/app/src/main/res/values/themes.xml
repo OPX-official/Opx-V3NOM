@@ -6,7 +6,7 @@
         Inherits from Material3 DayNight so the app automatically supports
         light / dark mode without any extra work.
     -->
-    <style name="Theme.HomeMonitor" parent="Theme.MaterialComponents.DayNight.DarkActionBar">
+    <style name="Theme.HomeMonitor" parent="Theme.MaterialComponents.DayNight.NoActionBar">
 
         <!-- Primary brand colour -->
         <item name="colorPrimary">@color/primary</item>
