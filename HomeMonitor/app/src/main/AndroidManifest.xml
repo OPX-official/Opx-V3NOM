@@ -34,9 +34,10 @@
     <!-- Ask the user to exempt the app from battery optimisation (Doze) -->
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
 
-    <!-- Exact alarms so the service can revive itself immediately after being swiped away -->
+    <!-- Exact alarms so the service can revive itself immediately after being swiped away.
+         Using SCHEDULE_EXACT_ALARM (user-granted) instead of USE_EXACT_ALARM keeps Play
+         Store policy simple: USE_EXACT_ALARM is reserved for alarm/clock style apps. -->
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
-    <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
 
     <!-- GPS / network location for /location command -->
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
