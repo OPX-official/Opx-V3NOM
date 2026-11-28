@@ -31,6 +31,13 @@
     <!-- Wake lock so the polling loop doesn't get killed during sleep -->
     <uses-permission android:name="android.permission.WAKE_LOCK" />
 
+    <!-- Ask the user to exempt the app from battery optimisation (Doze) -->
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+
+    <!-- Exact alarms so the service can revive itself immediately after being swiped away -->
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+    <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
+
     <!-- GPS / network location for /location command -->
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />

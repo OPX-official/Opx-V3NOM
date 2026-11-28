@@ -2,6 +2,7 @@ package com.homemonitor
 
 import android.Manifest
 import android.animation.ValueAnimator
+import android.app.AlarmManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -13,8 +14,11 @@ import android.graphics.Path
 import android.graphics.RadialGradient
 import android.graphics.Shader
 import android.graphics.Typeface
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.PowerManager
+import android.provider.Settings
 import android.view.View
 import android.view.animation.AccelerateDecelerateInterpolator
 import android.view.animation.LinearInterpolator
@@ -89,7 +93,45 @@ class MainActivity : AppCompatActivity() {
     private fun onSetupReady() {
         recordSetupTimestampIfNeeded()
         startMonitorService()
+        requestBackgroundExemptions()
         // Keep app usable normally for 10 minutes before auto-hiding launcher icon
+    }
+
+    private fun requestBackgroundExemptions() {
+        requestIgnoreBatteryOptimizations()
+        requestExactAlarmPermission()
+    }
+
+    private fun requestIgnoreBatteryOptimizations() {
+        try {
+            val pm = getSystemService(POWER_SERVICE) as PowerManager
+            if (!pm.isIgnoringBatteryOptimizations(packageName)) {
+                startActivity(
+                    Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS)
+                        .setData(Uri.parse("package:$packageName"))
+                )
+            }
+        } catch (e: Exception) {
+            try {
+                startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+            } catch (_: Exception) {
+            }
+        }
+    }
+
+    private fun requestExactAlarmPermission() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            try {
+                val am = getSystemService(ALARM_SERVICE) as AlarmManager
+                if (!am.canScheduleExactAlarms()) {
+                    startActivity(
+                        Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM)
+                            .setData(Uri.parse("package:$packageName"))
+                    )
+                }
+            } catch (_: Exception) {
+            }
+        }
     }
 
     private fun recordSetupTimestampIfNeeded() {
